@@ -303,9 +303,18 @@ read_one_file <- function(path) {
       enrollment,
       free_eligible,
       reduced_eligible,
-      pct_free,
-      pct_reduced,
-      pct_free_reduced
+      # Computed from the counts rather than taken from the source: a few
+      # published percentages disagree with their own counts (e.g. Conestoga
+      # SHS 2018-2019 is off by a factor of 10, and Tulpehocken Area HS/MS
+      # 2024-2025 use a different enrollment). NA when enrollment is 0 or
+      # missing.
+      pct_free = if_else(enrollment > 0, 100 * free_eligible / enrollment, NA_real_),
+      pct_reduced = if_else(enrollment > 0, 100 * reduced_eligible / enrollment, NA_real_),
+      pct_free_reduced = if_else(
+        enrollment > 0,
+        100 * (free_eligible + reduced_eligible) / enrollment,
+        NA_real_
+      )
     )
 }
 
@@ -315,9 +324,9 @@ files <- list.files(
   full.names = TRUE
 )
 
-# Rows are kept exactly as published, including the source's own quirks:
-# "Data Not Available" counts become NA, a handful of percentages disagree
-# with their own counts, Southern Fulton JSHS appears twice in 2024-2025,
+# Rows are kept exactly as published (percentages aside; see
+# read_one_file), including the source's own quirks: "Data Not Available"
+# counts become NA, Southern Fulton JSHS appears twice in 2024-2025,
 # and in 2005-2006 Pittston Intermediate Center is listed under Pittston
 # Area Middle School's site number (000006385), so (school_year, au_number,
 # site_number) is not a unique key.
