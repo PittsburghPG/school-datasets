@@ -293,6 +293,23 @@ read_one_file <- function(path) {
     read_table_2015(path)
   }
 
+  # Correction of a known source error (the only site number changed by
+  # this script). The SY 2005-2006 file lists Pittston Intermediate Center
+  # (Pittston Area SD, AUN 118406602) under site number 6385, which is
+  # Pittston Area Middle School's number, so the two buildings collide.
+  # The Intermediate Center is 6622 in every other year (2006-2007 through
+  # 2025-2026) and in PDE's EdNA school registry ("Pittston City Intrmd
+  # Ctr"), while 6385 is consistently the middle school. Only the site
+  # number is corrected; its counts are kept as published.
+  if (school_year == 2005) {
+    df <- df %>%
+      mutate(site_number = if_else(
+        au_number == "118406602" & building_name == "Pittston Intermediate Center",
+        "000006622",
+        site_number
+      ))
+  }
+
   df %>%
     transmute(
       school_year = school_year,
@@ -325,10 +342,9 @@ files <- list.files(
 )
 
 # Rows are kept as published (percentages aside; see read_one_file),
-# including the source's own quirks: "Data Not Available" counts become NA,
-# and in 2005-2006 Pittston Intermediate Center is listed under Pittston
-# Area Middle School's site number (000006385), so (school_year, au_number,
-# site_number) is not a unique key. The one exception: rows identical in
+# including the source's own quirks: "Data Not Available" counts become NA.
+# Pittston Intermediate Center's 2005-2006 site number is corrected in
+# read_one_file. The other exception: rows identical in
 # every output column are true duplicates and are dropped (Southern Fulton
 # JSHS is listed twice in 2024-2025, differing only in name capitalization).
 free_reduced_lunch <- map_dfr(files, read_one_file) %>%
