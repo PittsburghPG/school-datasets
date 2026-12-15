@@ -14,7 +14,17 @@ year of the school year, e.g. `2024` for SY 2024-2025).
   script).
 - `etl/build_*.R` -- reads the raw source files and writes the cleaned
   parquet table(s) to `public/`.
+- `etl/build_db.R` -- loads the tables into a DuckDB database, checks them for
+  duplicate keys, and publishes it. The default destination replaces the
+  `pa_schools` database on MotherDuck and needs `MOTHERDUCK_TOKEN` in
+  `~/.Renviron`; set `destination` to `"local"` to write
+  `data/pa-schools.duckdb` instead.
+- `etl/views.sql` -- saved views, recreated each time the database is built.
+- `etl/run_all.R` -- runs every download script, every build script, then
+  `build_db.R`.
 - `public/` -- the cleaned, tidy output tables described below.
+- `data/private/` -- tables that go into the database but aren't public
+  (gitignored; see below).
 
 ## Tables
 
@@ -70,3 +80,11 @@ year of the school year, e.g. `2024` for SY 2024-2025).
 - `performance_college_career.parquet` -- Graduation rates, AP/IB/dual-
   enrollment participation, CTE program completion, industry credentials,
   and post-graduation outcomes. (Source: same as above)
+
+### Database only
+
+- `vaccination_rates` -- School vaccination and exemption counts for grades K,
+  7 and 12. Compiled in a separate private repo, so the data isn't published
+  here. `download_vaccinations.R` fetches it and needs `GITHUB_PAT` in
+  `~/.Renviron` with access to that repo. Its `survey_year` column matches
+  `school_year` in the other tables.

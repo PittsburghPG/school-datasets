@@ -1,13 +1,16 @@
 # Rebuild everything: download the raw source files, rebuild the parquet
-# files in public/, then build data/pa-schools.duckdb.
+# files in public/, then build the database and publish it to the destination
+# set in etl/build_db.R. By default that REPLACES the pa_schools database on
+# MotherDuck.
 #
 # Run from the repo root:
 #   source("etl/run_all.R")
 #
-# Only need the database? The parquet files are already in git, so
-# source("etl/build_db.R") on its own is enough.
+# Only need the database? The public parquet files are already in git, so
+# source("etl/download_vaccinations.R") (for the one private table) and then
+# source("etl/build_db.R") is enough.
 
-download <- TRUE  # FALSE to reuse the raw files already in data/source/
+download <- TRUE  # FALSE to reuse the files already in data/source/ and data/private/
 
 # data/ isn't in git, so a fresh clone has none of these folders, and some
 # scripts assume they exist.
