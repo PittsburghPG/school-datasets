@@ -5,7 +5,8 @@
 #   source("etl/build_db.R")
 #
 # Every public/*.parquet file becomes a table of the same name, so new datasets
-# are picked up automatically. The database is always built and checked in a
+# are picked up automatically. Tables listed in private_files are loaded too,
+# from data/private/, which isn't in git. The database is always built and checked in a
 # local temporary file first, and only published if every duplicate check
 # passes. The temporary file is deleted at the end.
 
@@ -17,6 +18,13 @@ destination <- "motherduck"  # "motherduck", "local", or "s3"
 db_name    <- "pa_schools"              # database name on MotherDuck
 local_path <- "data/pa-schools.duckdb"  # file written when destination is "local"
 views_file <- "etl/views.sql"           # saved views, created after the tables
+
+# Tables that can't go in public/ because this repo is public. Each file is
+# fetched by its own download script. Don't share the database outside the
+# newsroom while these are in it.
+private_files <- c(
+  vaccination_rates = "data/private/vaccination_rates.parquet"  # download_vaccinations.R
+)
 
 # MotherDuck token, from ~/.Renviron (either spelling works).
 md_token <- Sys.getenv("MOTHERDUCK_TOKEN", Sys.getenv("motherduck_token"))
@@ -37,7 +45,8 @@ keys <- list(
   financials_paid_media_advertising = c("school_year", "au_number"),
   performance_state_assessment      = c("school_year", "au_number", "school_number", "metric", "subgroup"),
   performance_on_track              = c("school_year", "au_number", "school_number", "metric", "subgroup"),
-  performance_college_career        = c("school_year", "au_number", "school_number", "metric", "subgroup")
+  performance_college_career        = c("school_year", "au_number", "school_number", "metric", "subgroup"),
+  vaccination_rates                 = c("survey_year", "au_number", "school_number", "grade", "is_homeschool", "measure")
 )
 
 # Table descriptions, shown in DBeaver's table properties.
@@ -55,7 +64,8 @@ descriptions <- c(
   financials_paid_media_advertising = "Paid media advertising and sponsorship-of-public-events expenditures. SY 2024-2025 only, unaudited. Source: PDE Annual Financial Report data.",
   performance_state_assessment = "State assessment proficiency/advanced rates, test participation, and PVAAS growth, by subject. Long format: metric, subgroup, value. Source: Future Ready Performance Data, FutureReadyPA.",
   performance_on_track = "Attendance, chronic absenteeism, English language proficiency, and grade 3/7 reading and math checkpoints. Long format: metric, subgroup, value. Source: Future Ready Performance Data, FutureReadyPA.",
-  performance_college_career = "Graduation rates, AP/IB/dual enrollment, CTE completion, industry credentials, and post-graduation outcomes. Long format: metric, subgroup, value. Source: Future Ready Performance Data, FutureReadyPA."
+  performance_college_career = "Graduation rates, AP/IB/dual enrollment, CTE completion, industry credentials, and post-graduation outcomes. Long format: metric, subgroup, value. Source: Future Ready Performance Data, FutureReadyPA.",
+  vaccination_rates = "NOT PUBLIC. Vaccination, exemption and compliance counts for grades K, 7 and 12, SY 2014-2015 to 2025-2026. One row per school, grade, homeschool flag, year and measure. Rates are withheld for grades with fewer than 20 students. Source: PA Department of Health School Immunization Law Reports, compiled in the school-vaccinations repo."
 )
 
 # Column descriptions.
@@ -66,6 +76,14 @@ column_descriptions <- list(
     school_number = "4-digit PDE school number; NULL when the site number isn't one",
     site_number   = "PDE food service site number (9 digits, or 10 for newer IDs)",
     cep           = "Community Eligibility Provision site; NULL before SY 2014-2015 and in 2021-2022"
+  ),
+  vaccination_rates = c(
+    survey_year   = "First year of the school year (2024 = SY 2024-2025); same as school_year in other tables",
+    grade         = "grade_k, grade_7 or grade_12",
+    n_students    = "Students enrolled in the grade",
+    n             = "Students counted in the measure; NULL when withheld",
+    pct           = "n / n_students as a 0-1 share, rounded to 2 decimals; NULL when withheld",
+    is_suppressed = "TRUE when the state withheld the record; NULL before SY 2024-2025, when no list of withheld records was provided"
   )
 )
 
@@ -87,6 +105,16 @@ if (destination == "motherduck" && !nzchar(md_token)) {
 }
 if (destination == "s3") {
   stop("The S3 destination isn't set up yet.")
+}
+
+# Publishing replaces the whole MotherDuck database, so a missing private file
+# would silently delete its table. Local builds can go without.
+missing_files <- private_files[!file.exists(private_files)]
+if (length(missing_files) > 0) {
+  msg <- paste0("Private file(s) not found: ", paste(missing_files, collapse = ", "),
+                ". Run the matching etl/download_*.R script first.")
+  if (destination == "motherduck") stop(msg, " Nothing was published.")
+  warning(msg, " Building without them.")
 }
 
 
@@ -132,8 +160,12 @@ create_views <- function() {
 
 loaded <- character()
 
-for (path in list.files("public", pattern = "\\.parquet$", full.names = TRUE)) {
-  tbl <- tools::file_path_sans_ext(basename(path))
+public_files <- list.files("public", pattern = "\\.parquet$", full.names = TRUE)
+names(public_files) <- tools::file_path_sans_ext(basename(public_files))
+files <- c(public_files, private_files[file.exists(private_files)])
+
+for (tbl in names(files)) {
+  path <- files[[tbl]]
 
   where <- if (tbl %in% names(filters)) paste("WHERE", filters[[tbl]]) else ""
   dbExecute(con, paste("CREATE TABLE", name(tbl), "AS FROM read_parquet(", text(path), ")", where))
